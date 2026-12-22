@@ -3,27 +3,42 @@ import { Link } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { StatusPanel } from "../components/StatusPanel";
 import { projectService } from "../services/projectService";
-import type { Project } from "../types/models";
+import { taskService } from "../services/taskService";
+import type { ProjectCreatePayload } from "../types/models";
 import { useAuth } from "../hooks/useAuth";
-import { canDeleteResources } from "../utils/permissions";
+import { canCreateProject, canDeleteResources } from "../utils/permissions";
+import {
+  buildProjectWithTaskCount,
+  type ProjectWithTaskCount,
+} from "../utils/projectMetrics";
 
 export const ProjectsPage = () => {
   const { user } = useAuth();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [formState, setFormState] = useState({ name: "", description: "" });
+  const canCreate = canCreateProject(user);
+
+  const [projects, setProjects] = useState<ProjectWithTaskCount[]>([]);
+  const [formState, setFormState] = useState<ProjectCreatePayload>({
+    name: "",
+    description: "",
+  });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const loadProjects = async () => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
 
     try {
-      const nextProjects = await projectService.list();
-      setProjects(nextProjects);
+      const [nextProjects, tasks] = await Promise.all([
+        projectService.list(),
+        taskService.list(),
+      ]);
+
+      setProjects(buildProjectWithTaskCount(nextProjects, tasks));
     } catch (error) {
-      setError(
+      setLoadError(
         error instanceof Error ? error.message : "Unable to load projects",
       );
     } finally {
@@ -37,15 +52,23 @@ export const ProjectsPage = () => {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionError(null);
+
+    if (!canCreate) {
+      setActionError("You do not have permission to create projects.");
+      return;
+    }
+
     setSaving(true);
-    setError(null);
 
     try {
       const project = await projectService.create(formState);
-      setProjects((current) => [project, ...current]);
+
+      setProjects((current) => [{ ...project, taskCount: 0 }, ...current]);
+
       setFormState({ name: "", description: "" });
     } catch (submitError) {
-      setError(
+      setActionError(
         submitError instanceof Error
           ? submitError.message
           : "Unable to create project",
@@ -56,13 +79,21 @@ export const ProjectsPage = () => {
   };
 
   const handleDelete = async (projectId: string) => {
+    setActionError(null);
+
+    if (!canDeleteResources(user)) {
+      setActionError("You do not have permission to delete projects.");
+      return;
+    }
+
     try {
       await projectService.delete(projectId);
+
       setProjects((current) =>
         current.filter((project) => project._id !== projectId),
       );
     } catch (deleteError) {
-      setError(
+      setActionError(
         deleteError instanceof Error
           ? deleteError.message
           : "Unable to delete project",
@@ -76,51 +107,70 @@ export const ProjectsPage = () => {
     );
   }
 
+  if (loadError) {
+    return <StatusPanel title="Unable to load projects" message={loadError} />;
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         description="Create internal projects and keep org-scoped delivery work organized."
         title="Projects"
       />
+
+      {actionError ? (
+        <p className="text-sm text-danger">{actionError}</p>
+      ) : null}
+
       <section className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-        <form
-          className="rounded-3xl bg-white p-6 shadow-sm"
-          onSubmit={handleSubmit}
-        >
-          <h2 className="text-xl font-semibold text-ink">Create project</h2>
-          <div className="mt-4 space-y-4">
-            <input
-              className="w-full rounded-2xl border border-slate-200 transition hover:border-slate-300 px-4 py-3 placeholder:text-[#94A3B880]"
-              onChange={(event) =>
-                setFormState((current) => ({
-                  ...current,
-                  name: event.target.value,
-                }))
-              }
-              placeholder="Project name"
-              value={formState.name}
-            />
-            <textarea
-              className="min-h-32 w-full rounded-2xl border border-slate-200 transition hover:border-slate-300 px-4 py-3 placeholder:text-[#94A3B880]"
-              onChange={(event) =>
-                setFormState((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }))
-              }
-              placeholder="Description"
-              value={formState.description}
-            />
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
-            <button
-              className="rounded-[12px] bg-ink px-4 py-3 font-medium text-white transition hover:opacity-80 active:opacity-70 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={saving}
-              type="submit"
-            >
-              {saving ? "Creating..." : "Create project"}
-            </button>
-          </div>
-        </form>
+        {canCreate ? (
+          <form
+            className="rounded-3xl bg-white p-6 shadow-sm"
+            onSubmit={handleSubmit}
+          >
+            <h2 className="text-xl font-semibold text-ink">Create project</h2>
+
+            <div className="mt-4 space-y-4">
+              <input
+                className="w-full rounded-2xl border border-slate-200 transition hover:border-slate-300 px-4 py-3 placeholder:text-[#94A3B880]"
+                onChange={(event) =>
+                  setFormState((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
+                placeholder="Project name"
+                value={formState.name}
+              />
+
+              <textarea
+                className="min-h-32 w-full rounded-2xl border border-slate-200 transition hover:border-slate-300 px-4 py-3 placeholder:text-[#94A3B880]"
+                onChange={(event) =>
+                  setFormState((current) => ({
+                    ...current,
+                    description: event.target.value,
+                  }))
+                }
+                placeholder="Description"
+                value={formState.description}
+              />
+
+              <button
+                className="rounded-[12px] bg-ink px-4 py-3 font-medium text-white transition hover:opacity-80 active:opacity-70 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={saving}
+                type="submit"
+              >
+                {saving ? "Creating..." : "Create project"}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <StatusPanel
+            title="Project creation restricted"
+            message="Only owners and admins can create projects. You can still view existing projects."
+          />
+        )}
+
         {projects.length ? (
           <ul className="space-y-4">
             {projects.map((project) => (
@@ -131,10 +181,16 @@ export const ProjectsPage = () => {
                       <h2 className="text-xl font-semibold text-ink">
                         {project.name}
                       </h2>
+
                       <p className="mt-2 text-sm text-slate-600">
                         {project.description}
                       </p>
+
+                      <p className="mt-2 text-sm font-medium text-slate-600">
+                        Tasks: {project.taskCount}
+                      </p>
                     </div>
+
                     <div className="flex gap-2">
                       <Link
                         className="rounded-[10px] bg-panel px-4 py-2 text-sm font-medium text-ink transition hover:bg-slate-200 active:bg-slate-300"
@@ -142,6 +198,7 @@ export const ProjectsPage = () => {
                       >
                         View details
                       </Link>
+
                       {canDeleteResources(user) ? (
                         <button
                           className="rounded-[10px] px-4 py-2 text-sm font-normal text-danger transition hover:bg-rose-50 active:opacity-70"
@@ -160,7 +217,7 @@ export const ProjectsPage = () => {
         ) : (
           <StatusPanel
             title="No projects yet"
-            message="Create the first project to start organizing work."
+            message="No projects are currently available."
           />
         )}
       </section>

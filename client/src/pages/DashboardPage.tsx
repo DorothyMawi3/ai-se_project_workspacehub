@@ -9,7 +9,7 @@ import { taskService } from "../services/taskService";
 import { userService } from "../services/userService";
 import { useAuth } from "../hooks/useAuth";
 import type { Booking, Project, Task, User } from "../types/models";
-import { formatDateInput, formatDateTime } from "../utils/date";
+import { formatDateTime } from "../utils/date";
 
 interface DashboardData {
   projects: Project[];
@@ -26,12 +26,14 @@ const statusBadgeStyles: Record<Task["status"], string> = {
 
 export const DashboardPage = () => {
   const { organization, isFeatureEnabled } = useAuth();
+
   const [data, setData] = useState<DashboardData>({
     projects: [],
     tasks: [],
     users: [],
     bookings: [],
   });
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,25 +96,52 @@ export const DashboardPage = () => {
         description="Monitor organization activity, project volume, and access-sensitive product areas."
         title={`Welcome to ${organization?.name ?? "WorkspaceHub"}`}
       />
+
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <article className="rounded-[20px] bg-white p-4 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Members</p>
+
           <p className="mt-1 text-2xl font-extrabold text-ink">
             {data.users.length}
           </p>
+
+          {data.users.length ? (
+            <ul className="mt-4 space-y-3">
+              {data.users.slice(0, 4).map((member) => (
+                <li className="border-t border-slate-200 pt-3" key={member._id}>
+                  <p className="text-sm font-semibold text-ink">
+                    {member.firstName} {member.lastName}
+                  </p>
+
+                  <p className="break-all text-xs text-slate-500">
+                    {member.email}
+                  </p>
+
+                  <p className="mt-1 text-xs font-medium capitalize text-slate-600">
+                    {member.role}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 text-sm text-slate-500">No members available.</p>
+          )}
         </article>
+
         <article className="rounded-[20px] bg-white p-4 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Projects</p>
           <p className="mt-1 text-2xl font-extrabold text-ink">
             {data.projects.length}
           </p>
         </article>
+
         <article className="rounded-[20px] bg-white p-4 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Tasks</p>
           <p className="mt-1 text-2xl font-extrabold text-ink">
             {data.tasks.length}
           </p>
         </article>
+
         <article className="rounded-[20px] bg-white p-4 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Bookings</p>
           <p className="mt-1 text-2xl font-extrabold text-ink">
@@ -120,12 +149,14 @@ export const DashboardPage = () => {
           </p>
         </article>
       </section>
+
       <section className="grid gap-6 lg:grid-cols-[1.3fr_0.7fr]">
         <div className="rounded-[20px] bg-white p-8 shadow-sm">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-bold text-ink">
               Upcoming task deadlines
             </h2>
+
             <Link
               className="text-sm font-semibold text-success transition hover:underline active:opacity-70"
               to="/tasks"
@@ -133,6 +164,7 @@ export const DashboardPage = () => {
               Manage tasks
             </Link>
           </div>
+
           <div className="mt-4">
             {upcomingTasks.length ? (
               <ul className="space-y-3">
@@ -143,13 +175,13 @@ export const DashboardPage = () => {
                   >
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <h3 className="font-semibold text-ink">
-                          {task.title}
-                        </h3>
+                        <h3 className="font-semibold text-ink">{task.title}</h3>
+
                         <p className="text-[13px] text-slate-500">
                           Due {formatDateTime(task.dueDate)}
                         </p>
                       </div>
+
                       <span
                         className={[
                           "rounded-[6px] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide",
@@ -170,9 +202,11 @@ export const DashboardPage = () => {
             )}
           </div>
         </div>
+
         <div className="space-y-6">
           <div className="rounded-[20px] bg-white p-8 shadow-sm">
             <h2 className="text-xl font-bold text-ink">Feature flags</h2>
+
             <ul className="mt-4 space-y-3">
               {Object.entries(organization?.featureFlags ?? {}).map(
                 ([key, value]) => (
@@ -183,14 +217,17 @@ export const DashboardPage = () => {
                     <span className="font-semibold capitalize text-ink">
                       {key.replace(/([A-Z])/g, " $1")}
                     </span>
+
                     <Checkbox checked={value} disabled />
                   </li>
                 ),
               )}
             </ul>
           </div>
+
           <div className="rounded-[20px] bg-white p-8 shadow-sm">
             <h2 className="text-xl font-bold text-ink">Scheduling</h2>
+
             {isFeatureEnabled("scheduling") ? (
               <div className="mt-4">
                 {data.bookings.length ? (
@@ -200,9 +237,8 @@ export const DashboardPage = () => {
                         className="rounded-2xl border border-slate-200 px-4 py-3"
                         key={booking._id}
                       >
-                        <p className="font-medium text-ink">
-                          {booking.title}
-                        </p>
+                        <p className="font-medium text-ink">{booking.title}</p>
+
                         <p className="text-sm text-slate-500">
                           {formatDateTime(booking.startsAt)} to{" "}
                           {formatDateTime(booking.endsAt)}
