@@ -79,7 +79,7 @@ export const updateBooking = async (
   }
 
   if (payload.title !== undefined) {
-    requireStringLength(payload.title, "Title", 2);
+    booking.title = requireStringLength(payload.title, "Title", 2);
   }
 
   if (payload.description !== undefined) {
